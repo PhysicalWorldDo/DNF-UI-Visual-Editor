@@ -24,8 +24,11 @@ try:
     from pydnfex.npk import NPK
     from pydnfex.img import IMGFactory, ImageLink
     HAS_PYDNFEX = True
-except ImportError:
+except ImportError as exc:
+    PYDNFEX_IMPORT_ERROR = exc
     print("⚠️ 警告: 未检测到 pydnfex 库，仅展示 UI 壳子。")
+else:
+    PYDNFEX_IMPORT_ERROR = None
 
 
 def _load_runtime_window_icon() -> QIcon:
@@ -1687,9 +1690,19 @@ class UIComposerWindow(QMainWindow):
             event.acceptProposedAction()
 
     # ================= 业务逻辑：资源加载 =================
+    def _warn_pydnfex_unavailable(self):
+        detail = f"\n\n详细信息：{PYDNFEX_IMPORT_ERROR}" if PYDNFEX_IMPORT_ERROR else ""
+        QMessageBox.warning(
+            self,
+            "缺少 NPK 解析库",
+            "未检测到 pydnfex，无法加载 NPK 文件。\n请重新打包或安装包含 pydnfex 的版本。"
+            + detail,
+        )
+
     def _load_npk_file(self, path: str):
         """加载单个 NPK 文件（供按钮和拖放复用）"""
         if not HAS_PYDNFEX:
+            self._warn_pydnfex_unavailable()
             return
         if path in self.loaded_npks:
             return
@@ -1702,9 +1715,12 @@ class UIComposerWindow(QMainWindow):
             self.list_npk.addItem(item)
         except Exception as e:
             print(f"加载 NPK 失败: {path}, {e}")
+            QMessageBox.critical(self, "加载 NPK 失败", f"无法加载 NPK 文件：\n{path}\n\n{e}")
 
     def load_npk_action(self):
-        if not HAS_PYDNFEX: return
+        if not HAS_PYDNFEX:
+            self._warn_pydnfex_unavailable()
+            return
         paths, _ = QFileDialog.getOpenFileNames(self, "选择 NPK 文件", "", "NPK (*.npk)")
         for path in paths:
             self._load_npk_file(path)
